@@ -7,7 +7,7 @@
     <meta name="description" content="Współdzielony mobilny spis produktów." />
     <title>Spisownik</title>
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="styles.css?v=23" />
+    <link rel="stylesheet" href="styles.css?v=24" />
   </head>
   <body>
     <header class="topbar">
@@ -58,6 +58,7 @@
           <button class="workspace-tab" id="sensitiveTabButton" type="button">Produkty wrażliwe</button>
           <button class="workspace-tab" id="transactionsTabButton" type="button">Transakcje</button>
           <button class="workspace-tab" id="recidivismTabButton" type="button">Recydywa</button>
+          <button class="workspace-tab" id="testersTabButton" type="button">Testery</button>
         </nav>
 
         <section class="empty-state hidden" id="noStoresState">
@@ -150,7 +151,8 @@
             <div class="empty-state" id="transactionPendingEmpty"><h3>Brak oczekujących wpisów</h3><p>Dodane numery paragonów i aplikacji pojawią się tutaj.</p></div>
           </section>
           <section class="list-section">
-            <div class="section-heading list-heading"><div><p class="eyebrow">Historia sklepu</p><h2>Sprawdzone</h2></div></div>
+            <div class="section-heading list-heading"><div><p class="eyebrow">Historia sklepu</p><h2>Sprawdzone</h2></div><strong id="transactionRecheckStatus"></strong></div>
+            <p class="field-note" id="transactionRecheckNote"></p>
             <div class="session-list transaction-list" id="transactionHistoryList"></div>
             <div class="empty-state" id="transactionHistoryEmpty"><h3>Brak historii</h3><p>Sprawdzone wpisy pozostaną widoczne bezterminowo.</p></div>
           </section>
@@ -196,6 +198,40 @@
             <div class="empty-state" id="recidivismClosedEmpty"><h3>Brak historii</h3><p>Zakończone wpisy i wykonane kontrole pozostaną widoczne.</p></div>
           </section>
         </section>
+
+        <section class="hidden" id="testersView">
+          <section class="stats-grid transaction-stats">
+            <article class="stat-card accent"><span>Do odhaczenia dziś</span><strong id="testersUncheckedStat">0</strong></article>
+            <article class="stat-card"><span>Na liście</span><strong id="testersTotalStat">0</strong></article>
+            <article class="stat-card"><span>Do weryfikacji</span><strong id="testersArchiveStat">0</strong></article>
+          </section>
+          <section class="panel transaction-panel">
+            <div class="section-heading"><div><p class="eyebrow">Spis testerów sklepu</p><h2 id="testerFormTitle">Dodaj tester</h2></div><button class="scan-button" id="testerScanButton" type="button" data-online-only>Skanuj EAN</button></div>
+            <form id="testerForm" autocomplete="off">
+              <input id="testerEditingId" type="hidden" />
+              <div class="field"><label for="testerEan">Kod EAN</label><input id="testerEan" maxlength="32" inputmode="numeric" required data-online-only /><p class="field-note" id="testerLookupStatus"></p></div>
+              <div class="field"><label for="testerName">Nazwa produktu</label><input id="testerName" maxlength="200" required data-online-only /></div>
+              <div class="form-actions"><button class="primary-button" id="testerSubmitButton" type="submit" data-online-only>Dodaj tester</button><button class="ghost-button hidden" id="testerCancelEdit" type="button">Anuluj</button></div>
+              <p class="form-error" id="testerFormError"></p>
+            </form>
+          </section>
+          <section class="list-section">
+            <div class="section-heading list-heading"><div><p class="eyebrow">Kontrola na sklepie</p><h2>Testery</h2></div><strong id="testersProgress"></strong></div>
+            <div class="toolbar"><input id="testerSearch" type="search" placeholder="Szukaj po nazwie lub kodzie" /></div>
+            <div class="session-list transaction-list" id="testerList"></div>
+            <div class="empty-state" id="testerListEmpty"><h3>Brak testerów</h3><p>Zeskanuj produkt z testerem, aby dodać go do spisu sklepu.</p></div>
+          </section>
+          <section class="list-section">
+            <div class="section-heading list-heading"><div><p class="eyebrow">Wymagane działanie</p><h2>Do weryfikacji na archiwum</h2></div></div>
+            <div class="session-list transaction-list" id="testerArchiveList"></div>
+            <div class="empty-state" id="testerArchiveEmpty"><h3>Brak testerów do weryfikacji</h3><p>Testery oznaczone jako „Brak” pojawią się tutaj wraz z okresem do sprawdzenia na nagraniach.</p></div>
+          </section>
+          <section class="list-section">
+            <div class="section-heading list-heading"><div><p class="eyebrow">Historia sklepu</p><h2>Zweryfikowane braki</h2></div></div>
+            <div class="session-list transaction-list" id="testerArchiveHistoryList"></div>
+            <div class="empty-state" id="testerArchiveHistoryEmpty"><h3>Brak historii</h3><p>Zweryfikowane braki testerów pozostaną widoczne.</p></div>
+          </section>
+        </section>
       </div>
     </main>
 
@@ -222,7 +258,7 @@
       <div class="admin-panels">
         <section class="admin-panel" id="adminPanelStores" role="tabpanel" aria-labelledby="adminTabStores" data-admin-panel="stores">
           <div class="settings-section-heading"><div><p class="eyebrow">Katalog lokalizacji</p><h3>Sklepy</h3></div><span class="settings-count" id="adminStoresSummary">0</span></div>
-          <div class="form-actions"><input id="adminStoreName" maxlength="80" placeholder="Nazwa sklepu" data-online-only /><input id="adminRetention" type="number" min="1" max="365" value="14" aria-label="Dni archiwum" data-online-only /><input id="adminRecidivismInterval" type="number" min="1" max="365" value="7" aria-label="Domyślny okres Recydywy" data-online-only /><button class="primary-button" id="adminAddStore" data-online-only>Dodaj</button></div>
+          <div class="form-actions"><input id="adminStoreName" maxlength="80" placeholder="Nazwa sklepu" data-online-only /><input id="adminRetention" type="number" min="1" max="365" value="14" aria-label="Dni archiwum" data-online-only /><input id="adminRecidivismInterval" type="number" min="1" max="365" value="7" aria-label="Domyślny okres Recydywy" title="Domyślny okres Recydywy (dni)" data-online-only /><input id="adminTransactionRecheckInterval" type="number" min="1" max="365" value="30" aria-label="Ponowna kontrola transakcji co ile dni" title="Ponowna kontrola transakcji co ile dni" data-online-only /><button class="primary-button" id="adminAddStore" data-online-only>Dodaj</button></div>
           <div class="search-field"><span>⌕</span><input id="adminStoreSearch" type="search" placeholder="Szukaj po numerze lub nazwie" /></div>
           <div class="session-list" id="adminStoreList"></div>
         </section>
@@ -324,6 +360,8 @@
       <div class="scanner-header"><div><p class="eyebrow">Wymagane działanie</p><h2>Przypomnienia</h2></div><button class="icon-button" data-close="remindersDialog">×</button></div>
       <section id="inventoryReminderSection"><h3>Flagi w archiwalnych spisach</h3><p>Te spisy mają pozycje bez nadanych flag.</p><div class="session-list" id="reminderList"></div></section>
       <section class="settings-section" id="transactionReminderSection"><h3>Podejrzane transakcje</h3><p id="transactionReminderText"></p><div class="session-list" id="transactionReminderList"></div></section>
+      <section class="settings-section" id="transactionRecheckReminderSection"><h3>Transakcje — ponowna kontrola</h3><p id="transactionRecheckReminderText"></p><div class="session-list" id="transactionRecheckReminderList"></div></section>
+      <section class="settings-section" id="testerReminderSection"><h3>Testery do weryfikacji na archiwum</h3><p id="testerReminderText"></p><div class="session-list" id="testerReminderList"></div></section>
       <section class="settings-section" id="recidivismReminderSection"><h3>Recydywa — kontrole okresowe</h3><p id="recidivismReminderText"></p><div class="session-list" id="recidivismReminderList"></div></section>
       <p class="hidden" id="noRemindersText">Nie ma obecnie pozycji wymagających działania.</p>
       <button class="ghost-button wide" data-close="remindersDialog">Przypomnij później</button>
@@ -336,7 +374,7 @@
     <script src="vendor/zxing-browser.min.js" defer></script>
     <script src="vendor/barcode.js" defer></script>
     <script src="config.js" defer></script>
-    <script src="sync.js?v=3" defer></script>
-    <script src="app.js?v=23" defer></script>
+    <script src="sync.js?v=4" defer></script>
+    <script src="app.js?v=24" defer></script>
   </body>
 </html>
