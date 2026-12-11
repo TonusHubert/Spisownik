@@ -59,6 +59,15 @@ const el = {
   recidivismFormTitle: $("#recidivismFormTitle"), recidivismSubmitButton: $("#recidivismSubmitButton"), recidivismCancelEdit: $("#recidivismCancelEdit"), recidivismFormError: $("#recidivismFormError"),
   recidivismDueStat: $("#recidivismDueStat"), recidivismActiveStat: $("#recidivismActiveStat"), recidivismClosedStat: $("#recidivismClosedStat"), recidivismDueStatus: $("#recidivismDueStatus"), recidivismActiveList: $("#recidivismActiveList"), recidivismClosedList: $("#recidivismClosedList"), recidivismActiveEmpty: $("#recidivismActiveEmpty"), recidivismClosedEmpty: $("#recidivismClosedEmpty"),
   recidivismReminderSection: $("#recidivismReminderSection"), recidivismReminderText: $("#recidivismReminderText"), recidivismReminderList: $("#recidivismReminderList"),
+  transactionRecheckStatus: $("#transactionRecheckStatus"), transactionRecheckNote: $("#transactionRecheckNote"),
+  transactionRecheckReminderSection: $("#transactionRecheckReminderSection"), transactionRecheckReminderText: $("#transactionRecheckReminderText"), transactionRecheckReminderList: $("#transactionRecheckReminderList"),
+  testersTabButton: $("#testersTabButton"), testersView: $("#testersView"), testerForm: $("#testerForm"), testerEditingId: $("#testerEditingId"),
+  testerEan: $("#testerEan"), testerName: $("#testerName"), testerLookupStatus: $("#testerLookupStatus"), testerScanButton: $("#testerScanButton"),
+  testerFormTitle: $("#testerFormTitle"), testerSubmitButton: $("#testerSubmitButton"), testerCancelEdit: $("#testerCancelEdit"), testerFormError: $("#testerFormError"),
+  testersUncheckedStat: $("#testersUncheckedStat"), testersTotalStat: $("#testersTotalStat"), testersArchiveStat: $("#testersArchiveStat"), testersProgress: $("#testersProgress"),
+  testerSearch: $("#testerSearch"), testerList: $("#testerList"), testerListEmpty: $("#testerListEmpty"),
+  testerArchiveList: $("#testerArchiveList"), testerArchiveEmpty: $("#testerArchiveEmpty"), testerArchiveHistoryList: $("#testerArchiveHistoryList"), testerArchiveHistoryEmpty: $("#testerArchiveHistoryEmpty"),
+  testerReminderSection: $("#testerReminderSection"), testerReminderText: $("#testerReminderText"), testerReminderList: $("#testerReminderList"),
   noRemindersText: $("#noRemindersText"),
   destructiveActionDialog: $("#destructiveActionDialog"), destructiveActionTitle: $("#destructiveActionTitle"), destructiveActionNotice: $("#destructiveActionNotice"), destructiveActionSummary: $("#destructiveActionSummary"),
   destructiveActionStoreNameField: $("#destructiveActionStoreNameField"), destructiveActionStoreName: $("#destructiveActionStoreName"), destructiveActionReason: $("#destructiveActionReason"),
@@ -139,6 +148,46 @@ function recidivismInterval(item) {
 function recidivismChecksFor(entryId) {
   return allRecidivismChecks().filter((check) => check.entry_id === entryId).sort((a, b) => new Date(b.checked_at) - new Date(a.checked_at));
 }
+function warsawDate(value) { return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Warsaw" }).format(new Date(value)); }
+function addDays(isoDate, days) {
+  const [year, month, day] = String(isoDate).split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+function daysBetween(fromIso, toIso) { return Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / 86400000); }
+function shortDate(isoDate) { return date(`${isoDate}T12:00:00`); }
+function transactionRecheckInterval(item) {
+  const store = state.stores.find((candidate) => candidate.id === item.store_id);
+  return store?.transaction_recheck_interval_days || 30;
+}
+function transactionChecksFor(transactionId) {
+  return (state.transactionChecks || []).filter((check) => check.transaction_id === transactionId).sort((a, b) => new Date(b.checked_at) - new Date(a.checked_at));
+}
+function transactionLastCheckedAt(item) { return item.last_checked_at || transactionChecksFor(item.id)[0]?.checked_at || item.checked_at; }
+function transactionNextRecheckDate(item) {
+  const last = transactionLastCheckedAt(item);
+  return last ? addDays(warsawDate(last), transactionRecheckInterval(item)) : null;
+}
+function transactionRecheckDue(item, today = localDate()) {
+  return Boolean(item.checked_at && !item.recheck_stopped_at && transactionNextRecheckDate(item) <= today);
+}
+function dueTransactionRechecks() { return activeStoreTransactions().filter((item) => transactionRecheckDue(item)); }
+function testerChecksFor(testerId) {
+  return (state.testerChecks || []).filter((check) => check.tester_id === testerId).sort((a, b) => String(b.check_date).localeCompare(String(a.check_date)));
+}
+function activeStoreTesters() { return (state.testers || []).filter((tester) => tester.store_id === activeStoreId && !tester.removed_at); }
+function testerById(id) { return (state.testers || []).find((tester) => tester.id === id); }
+function testerTodayCheck(tester, today = localDate()) { return testerChecksFor(tester.id).find((check) => check.check_date === today) || null; }
+function testerPreviousCheck(tester, today = localDate()) { return testerChecksFor(tester.id).find((check) => check.check_date < today) || null; }
+function testerArchiveWindow(check) {
+  const lastPresent = testerChecksFor(check.tester_id).find((candidate) => candidate.status === "present" && candidate.check_date < check.check_date);
+  const tester = testerById(check.tester_id);
+  const from = lastPresent?.check_date || (tester ? warsawDate(tester.created_at) : check.check_date);
+  return { from, to: check.check_date, lastSeenPresent: Boolean(lastPresent) };
+}
+function pendingTesterArchiveChecks(storeId = activeStoreId) {
+  return (state.testerChecks || []).filter((check) => check.store_id === storeId && check.status === "missing" && !check.archive_verified_at)
+    .sort((a, b) => String(a.check_date).localeCompare(String(b.check_date)));
+}
 function money(value) { return new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN" }).format(Number(value) || 0); }
 function date(value) { return new Intl.DateTimeFormat("pl-PL", { dateStyle: "short" }).format(new Date(value)); }
 function dateTime(value) { return new Intl.DateTimeFormat("pl-PL", { dateStyle: "short", timeStyle: "short" }).format(new Date(value)); }
@@ -210,6 +259,11 @@ async function query(table, select = "*", filters = []) {
   return data || [];
 }
 
+// Tabele z testers_and_rechecks_migration.sql: brak migracji nie może blokować reszty aplikacji.
+async function optionalQuery(table, filters = []) {
+  try { return await query(table, "*", filters); } catch (error) { console.warn(`Pominięto tabelę ${table}:`, error); return []; }
+}
+
 async function loadAdminAudit(silent = false) {
   if (!isAdmin() || !online()) {
     if (!isAdmin()) { adminRetentionAudit = []; auditLog = []; deletedData = []; }
@@ -268,10 +322,18 @@ async function loadData() {
       storeIds.length ? query("sensitive_product_checks", "*", [["in", "store_id", storeIds], ["eq", "check_date", localDate()]]) : [],
       storeIds.length ? query("suspicious_transactions", "*", [["in", "store_id", storeIds]]) : [],
       storeIds.length ? query("recidivism_entries", "*", [["in", "store_id", storeIds]]) : [],
+      storeIds.length ? optionalQuery("testers", [["in", "store_id", storeIds]]) : [],
+      storeIds.length ? optionalQuery("tester_checks", [["in", "store_id", storeIds]]) : [],
     ]);
     state.items = extra[0].filter((x) => !x.deleted_at); state.prices = extra[1]; state.profiles = extra[2]; state.sensitiveChecks = extra[3]; state.suspiciousTransactions = extra[4]; state.recidivismEntries = extra[5];
+    state.testers = extra[6]; state.testerChecks = extra[7];
     const recidivismEntryIds = state.recidivismEntries.map((entry) => entry.id);
-    state.recidivismChecks = recidivismEntryIds.length ? await query("recidivism_checks", "*", [["in", "entry_id", recidivismEntryIds]]) : [];
+    const hasCheckedTransactions = state.suspiciousTransactions.some((item) => item.checked_at);
+    // Bez filtra po id (długi URL przy dużej historii); RLS ogranicza wynik do sklepów użytkownika.
+    [state.recidivismChecks, state.transactionChecks] = await Promise.all([
+      recidivismEntryIds.length ? query("recidivism_checks", "*", [["in", "entry_id", recidivismEntryIds]]) : [],
+      hasCheckedTransactions ? optionalQuery("suspicious_transaction_checks") : [],
+    ]);
     SpisownikSync.applyPending(state, await syncEngine.readQueue());
     chooseActive();
     await syncEngine.saveSnapshot();
@@ -300,10 +362,10 @@ function chooseActive() {
 function renderAll() {
   const isOffline = !online();
   el.offlineBanner.classList.toggle("hidden", !isOffline);
-  el.offlineBanner.textContent = "Brak internetu. Zmiany w spisach zostaną zsynchronizowane po odzyskaniu połączenia. Transakcje i Recydywa są dostępne tylko do odczytu.";
+  el.offlineBanner.textContent = "Brak internetu. Zmiany w spisach zostaną zsynchronizowane po odzyskaniu połączenia. Transakcje, Recydywa i Testery są dostępne tylko do odczytu.";
   el.profileSummary.textContent = profile ? `${profile.display_name || profile.email} · ${isAdmin() ? "administrator" : "pracownik"}` : "";
   el.adminButton.classList.toggle("hidden", !isAdmin());
-  renderStores(); renderCategories(); renderInventory(); renderSensitiveProducts(); renderTransactions(); renderRecidivism(); renderSettings(); renderReminders(); renderAdmin(); renderWorkspace();
+  renderStores(); renderCategories(); renderInventory(); renderSensitiveProducts(); renderTransactions(); renderRecidivism(); renderTesters(); renderSettings(); renderReminders(); renderAdmin(); renderWorkspace();
   document.querySelectorAll("[data-online-only]").forEach((node) => { node.disabled = isOffline || node.dataset.locked === "true"; });
   el.adminButton.disabled = isOffline;
   renderSyncStatus();
@@ -367,14 +429,17 @@ function renderWorkspace() {
   const sensitive = activeView === "sensitive";
   const transactions = activeView === "transactions";
   const recidivism = activeView === "recidivism";
-  el.inventoryView.classList.toggle("hidden", !hasStore || sensitive || transactions || recidivism);
+  const testers = activeView === "testers";
+  el.inventoryView.classList.toggle("hidden", !hasStore || sensitive || transactions || recidivism || testers);
   el.sensitiveView.classList.toggle("hidden", !hasStore || !sensitive);
   el.transactionsView.classList.toggle("hidden", !hasStore || !transactions);
   el.recidivismView.classList.toggle("hidden", !hasStore || !recidivism);
-  el.inventoryTabButton.classList.toggle("active", !sensitive && !transactions && !recidivism);
+  el.testersView.classList.toggle("hidden", !hasStore || !testers);
+  el.inventoryTabButton.classList.toggle("active", !sensitive && !transactions && !recidivism && !testers);
   el.sensitiveTabButton.classList.toggle("active", sensitive);
   el.transactionsTabButton.classList.toggle("active", transactions);
   el.recidivismTabButton.classList.toggle("active", recidivism);
+  el.testersTabButton.classList.toggle("active", testers);
 }
 
 function renderCategories() {
@@ -559,7 +624,7 @@ function openShortagesSummary() {
 function renderSettings() {
   el.storeSettings.replaceChildren();
   for (const store of state.stores.filter((x) => approvedStoreIds().has(x.id) && storeMatches(x, el.storeSettingsSearch.value)).sort(compareStores)) {
-    el.storeSettings.append(row(store.name, `Dostęp aktywny · archiwum ${store.retention_days} dni · Recydywa co ${store.recidivism_default_interval_days || Math.min(7, store.retention_days)} dni`));
+    el.storeSettings.append(row(store.name, `Dostęp aktywny · archiwum ${store.retention_days} dni · Recydywa co ${store.recidivism_default_interval_days || Math.min(7, store.retention_days)} dni · ponowna kontrola transakcji co ${store.transaction_recheck_interval_days || 30} dni`));
   }
   el.sessionSettings.replaceChildren();
   for (const inventory of state.inventories.filter((x) => x.store_id === activeStoreId && x.status === "active").sort((a, b) => new Date(b.created_at) - new Date(a.created_at))) {
@@ -646,8 +711,17 @@ function transactionDetail(item, history = false) {
   if (item.receipt_date) parts.push(`Data paragonu: ${date(`${item.receipt_date}T12:00:00`)}`);
   if (item.note) parts.push(`Notatka: ${item.note}`);
   parts.push(`Dodał(a): ${item.created_by_name} · ${dateTime(item.created_at)}`);
-  if (history) parts.push(`Sprawdził(a): ${item.checked_by_name} · ${dateTime(item.checked_at)}`);
-  else if (!transactionIsEligible(item)) parts.push("Zacznie być liczony następnego dnia.");
+  if (history) {
+    const checks = transactionChecksFor(item.id);
+    if (checks.length) {
+      checks.slice().reverse().forEach((check, index) => parts.push(`${index === 0 ? "Sprawdził(a)" : `Kontrola ${index + 1}`}: ${check.checked_by_name} · ${dateTime(check.checked_at)}`));
+    } else parts.push(`Sprawdził(a): ${item.checked_by_name} · ${dateTime(item.checked_at)}`);
+    const today = localDate();
+    const lastDate = warsawDate(transactionLastCheckedAt(item));
+    const ago = daysBetween(lastDate, today);
+    if (item.recheck_stopped_at) parts.push(`Przypomnienia wyłączone: ${item.recheck_stopped_by_name || ""} · ${dateTime(item.recheck_stopped_at)}`);
+    else parts.push(`Ostatnia kontrola ${ago === 0 ? "dziś" : `${ago} dni temu`} · następna od ${shortDate(transactionNextRecheckDate(item))}${transactionRecheckDue(item, today) ? " · DO PONOWNEJ KONTROLI" : ""}`);
+  } else if (!transactionIsEligible(item)) parts.push("Zacznie być liczony następnego dnia.");
   return parts.join("\n");
 }
 
@@ -655,7 +729,11 @@ function renderTransactions() {
   const all = activeStoreTransactions();
   const pending = all.filter((item) => !item.checked_at).sort((a, b) =>
     Number(transactionIsEligible(b)) - Number(transactionIsEligible(a)) || new Date(b.created_at) - new Date(a.created_at));
-  const history = all.filter((item) => item.checked_at).sort((a, b) => new Date(b.checked_at) - new Date(a.checked_at));
+  const today = localDate();
+  const history = all.filter((item) => item.checked_at).sort((a, b) =>
+    Number(transactionRecheckDue(b, today)) - Number(transactionRecheckDue(a, today))
+    || new Date(transactionLastCheckedAt(b)) - new Date(transactionLastCheckedAt(a)));
+  const dueRechecks = history.filter((item) => transactionRecheckDue(item, today));
   const eligible = pending.filter(transactionIsEligible);
   el.transactionEligibleStat.textContent = eligible.length;
   el.transactionPendingStat.textContent = pending.length;
@@ -671,8 +749,17 @@ function renderTransactions() {
     entry.classList.toggle("transaction-due", transactionIsEligible(item));
     return entry;
   }));
-  el.transactionHistoryList.replaceChildren(...history.map((item) =>
-    row(`${transactionTypeLabel(item)} · ${item.reference_number}`, transactionDetail(item, true))));
+  const activeStore = state.stores.find((store) => store.id === activeStoreId);
+  el.transactionRecheckStatus.textContent = dueRechecks.length ? `Do ponownej kontroli: ${dueRechecks.length}` : "";
+  el.transactionRecheckNote.textContent = activeStore ? `Sprawdzone wpisy wracają do ponownej kontroli co ${activeStore.transaction_recheck_interval_days || 30} dni (ustawienie sklepu).` : "";
+  el.transactionHistoryList.replaceChildren(...history.map((item) => {
+    const actions = [["Sprawdzone ponownie", () => recheckSuspiciousTransaction(item)]];
+    if (!item.recheck_stopped_at) actions.push(["Wyłącz przypomnienia", () => stopSuspiciousTransactionRechecks(item)]);
+    const entry = row(`${transactionTypeLabel(item)} · ${item.reference_number}`, transactionDetail(item, true), actions);
+    entry.querySelectorAll("button").forEach((button) => { button.disabled = !online(); });
+    entry.classList.toggle("transaction-due", transactionRecheckDue(item, today));
+    return entry;
+  }));
   el.transactionPendingEmpty.classList.toggle("hidden", pending.length > 0);
   el.transactionHistoryEmpty.classList.toggle("hidden", history.length > 0);
   updateTransactionTypeFields();
@@ -718,11 +805,76 @@ function renderRecidivism() {
   updateRecidivismTypeFields();
 }
 
+function testerStatusLabel(status) { return status === "present" ? "Jest" : "Brak"; }
+
+function testerArchiveDetail(check) {
+  const tester = testerById(check.tester_id);
+  const range = testerArchiveWindow(check);
+  const parts = [`EAN: ${tester?.ean || "—"}`];
+  parts.push(`Brak stwierdził(a): ${check.checked_by_name} · ${shortDate(check.check_date)}`);
+  parts.push(`Sprawdź nagrania: ${shortDate(range.from)} – ${shortDate(range.to)}${range.lastSeenPresent ? " (od ostatniej kontroli „Jest”)" : " (od dodania testera)"}`);
+  if (check.archive_verified_at) parts.push(`Zweryfikował(a): ${check.archive_verified_by_name} · ${dateTime(check.archive_verified_at)}`);
+  if (check.archive_note) parts.push(`Notatka: ${check.archive_note}`);
+  if (tester?.removed_at) parts.push("Tester usunięty z listy sklepu.");
+  return parts.join("\n");
+}
+
+function renderTesters() {
+  const today = localDate();
+  const testers = activeStoreTesters();
+  const search = el.testerSearch.value.trim().toLocaleLowerCase("pl");
+  const visible = testers
+    .filter((tester) => !search || tester.name.toLocaleLowerCase("pl").includes(search) || tester.ean.includes(search))
+    .sort((a, b) => Number(Boolean(testerTodayCheck(a, today))) - Number(Boolean(testerTodayCheck(b, today))) || a.name.localeCompare(b.name, "pl"));
+  const checkedToday = testers.filter((tester) => testerTodayCheck(tester, today));
+  const missingToday = checkedToday.filter((tester) => testerTodayCheck(tester, today).status === "missing");
+  const pendingArchive = pendingTesterArchiveChecks();
+  el.testersUncheckedStat.textContent = testers.length - checkedToday.length;
+  el.testersTotalStat.textContent = testers.length;
+  el.testersArchiveStat.textContent = pendingArchive.length;
+  el.testersProgress.textContent = testers.length ? `Dziś: ${checkedToday.length} / ${testers.length}${missingToday.length ? ` · braki: ${missingToday.length}` : ""}` : "";
+  el.testerList.replaceChildren(...visible.map((tester) => {
+    const todayCheck = testerTodayCheck(tester, today);
+    const previous = testerPreviousCheck(tester, today);
+    const parts = [`EAN: ${tester.ean}`];
+    parts.push(previous ? `Poprzednia kontrola: ${shortDate(previous.check_date)} · ${testerStatusLabel(previous.status)} · ${previous.checked_by_name}` : "Jeszcze nie kontrolowany");
+    if (todayCheck) parts.push(`Dziś: ${testerStatusLabel(todayCheck.status)} · ${todayCheck.checked_by_name} · ${dateTime(todayCheck.checked_at)}`);
+    const entry = row(tester.name, parts.join("\n"), [
+      ["Jest", () => setTesterCheck(tester, "present")],
+      ["Brak", () => setTesterCheck(tester, "missing")],
+      ["Edytuj", () => editTester(tester)],
+      ["Usuń", () => removeTester(tester), true],
+    ]);
+    const [presentButton, missingButton] = entry.querySelectorAll("button");
+    presentButton.classList.toggle("tester-status-active", todayCheck?.status === "present");
+    missingButton.classList.toggle("tester-status-active", todayCheck?.status === "missing");
+    entry.querySelectorAll("button").forEach((button) => { button.disabled = !online(); });
+    entry.classList.toggle("tester-present", todayCheck?.status === "present");
+    entry.classList.toggle("tester-missing", todayCheck?.status === "missing");
+    return entry;
+  }));
+  el.testerListEmpty.classList.toggle("hidden", visible.length > 0);
+  el.testerListEmpty.querySelector("h3").textContent = testers.length ? "Brak wyników" : "Brak testerów";
+  el.testerArchiveList.replaceChildren(...pendingArchive.map((check) => {
+    const entry = row(testerById(check.tester_id)?.name || "Nieznany tester", testerArchiveDetail(check), [["Zweryfikowane", () => verifyTesterArchive(check)]]);
+    entry.querySelectorAll("button").forEach((button) => { button.disabled = !online(); });
+    entry.classList.add("transaction-due");
+    return entry;
+  }));
+  el.testerArchiveEmpty.classList.toggle("hidden", pendingArchive.length > 0);
+  const verified = (state.testerChecks || []).filter((check) => check.store_id === activeStoreId && check.archive_verified_at)
+    .sort((a, b) => new Date(b.archive_verified_at) - new Date(a.archive_verified_at));
+  el.testerArchiveHistoryList.replaceChildren(...verified.map((check) => row(testerById(check.tester_id)?.name || "Nieznany tester", testerArchiveDetail(check))));
+  el.testerArchiveHistoryEmpty.classList.toggle("hidden", verified.length > 0);
+}
+
 function renderReminders() {
   const awaiting = state.inventories.filter((x) => x.store_id === activeStoreId && x.status === "archived" && missingFlags(x.id));
   const transactions = eligibleTransactions();
   const recidivism = dueRecidivismEntries().sort((a, b) => String(a.next_check_date).localeCompare(String(b.next_check_date)) || storeName(a.store_id).localeCompare(storeName(b.store_id), "pl"));
-  const reminderCount = awaiting.length + transactions.length + recidivism.length;
+  const rechecks = dueTransactionRechecks();
+  const testerArchive = pendingTesterArchiveChecks();
+  const reminderCount = awaiting.length + transactions.length + recidivism.length + rechecks.length + testerArchive.length;
   el.reminderBadge.textContent = reminderCount;
   el.remindersButton.classList.toggle("has-badge", reminderCount > 0);
   el.reminderList.replaceChildren(...awaiting.map((x) => row(x.name, `${missingFlags(x.id)} pozycji bez flagi · archiwum do ${date(archiveDeadline(x))}`, [["Otwórz", () => { openInventory(x.id); el.remindersDialog.close(); }]])));
@@ -736,6 +888,20 @@ function renderReminders() {
     row(`${storeName(item.store_id)} · ${transactionTypeLabel(item)} · ${item.reference_number}`, `Termin: ${date(`${item.next_check_date}T12:00:00`)} · okres ${recidivismInterval(item)} dni`, [["Otwórz", () => {
       activeStoreId = item.store_id; chooseActive(); activeView = "recidivism"; renderAll(); el.remindersDialog.close();
     }]])));
+  el.transactionRecheckReminderText.textContent = `${rechecks.length} ${rechecks.length === 1 ? "sprawdzony wpis wymaga" : "sprawdzonych wpisów wymaga"} ponownej kontroli.`;
+  el.transactionRecheckReminderList.replaceChildren(...rechecks.map((item) =>
+    row(`${transactionTypeLabel(item)} · ${item.reference_number}`, `Ostatnia kontrola: ${dateTime(transactionLastCheckedAt(item))} · co ${transactionRecheckInterval(item)} dni`, [["Otwórz", () => {
+      activeView = "transactions"; renderAll(); el.remindersDialog.close();
+    }]])));
+  el.testerReminderText.textContent = `${testerArchive.length} ${testerArchive.length === 1 ? "brak testera wymaga" : "braki testerów wymagają"} weryfikacji na nagraniach.`;
+  el.testerReminderList.replaceChildren(...testerArchive.map((check) => {
+    const range = testerArchiveWindow(check);
+    return row(testerById(check.tester_id)?.name || "Nieznany tester", `Brak od ${shortDate(check.check_date)} · nagrania ${shortDate(range.from)} – ${shortDate(range.to)}`, [["Otwórz", () => {
+      activeView = "testers"; renderAll(); el.remindersDialog.close();
+    }]]);
+  }));
+  el.transactionRecheckReminderSection.classList.toggle("hidden", rechecks.length === 0);
+  el.testerReminderSection.classList.toggle("hidden", testerArchive.length === 0);
   el.inventoryReminderSection.classList.toggle("hidden", awaiting.length === 0);
   el.transactionReminderSection.classList.toggle("hidden", transactions.length === 0);
   el.recidivismReminderSection.classList.toggle("hidden", recidivism.length === 0);
@@ -871,8 +1037,10 @@ function renderAdmin() {
   el.adminRetentionEmpty.classList.toggle("hidden", archivedInventories.length > 0);
   el.adminStoreList.replaceChildren(...state.stores.filter((x) => !x.deleted_at && storeMatches(x, el.adminStoreSearch.value)).sort(compareStores).map((store) => {
     const wrapper = document.createElement("form"); wrapper.className = "admin-store-row";
-    wrapper.innerHTML = `<input name="name" maxlength="80" required /><input name="retention" type="number" min="1" max="365" required aria-label="Dni archiwum" /><input name="recidivismInterval" type="number" min="1" max="365" required aria-label="Domyślny okres Recydywy" /><button class="ghost-button compact" type="submit">Zapisz</button><button class="danger-button compact" type="button">Usuń</button>`;
+    wrapper.innerHTML = `<input name="name" maxlength="80" required /><input name="retention" type="number" min="1" max="365" required aria-label="Dni archiwum" /><input name="recidivismInterval" type="number" min="1" max="365" required aria-label="Domyślny okres Recydywy" title="Domyślny okres Recydywy (dni)" /><input name="transactionRecheckInterval" type="number" min="1" max="365" required aria-label="Ponowna kontrola transakcji co ile dni" title="Ponowna kontrola transakcji co ile dni" /><button class="ghost-button compact" type="submit">Zapisz</button><button class="danger-button compact" type="button">Usuń</button>`;
     wrapper.elements.name.value = store.name; wrapper.elements.retention.value = store.retention_days; wrapper.elements.recidivismInterval.value = store.recidivism_default_interval_days || Math.min(7, store.retention_days);
+    wrapper.elements.transactionRecheckInterval.value = store.transaction_recheck_interval_days || 30;
+    wrapper.elements.retention.title = "Dni archiwum";
     wrapper.onsubmit = (event) => adminEditStore(event, store);
     wrapper.querySelector(".danger-button").onclick = () => adminDeleteStore(store);
     return wrapper;
@@ -1106,9 +1274,11 @@ async function adminEditStore(event, store) {
   const name = event.currentTarget.elements.name.value.trim();
   const retention = Number(event.currentTarget.elements.retention.value);
   const recidivismInterval = Number(event.currentTarget.elements.recidivismInterval.value);
+  const recheckInterval = Number(event.currentTarget.elements.transactionRecheckInterval.value);
   if (!name || !Number.isInteger(retention) || retention < 1 || retention > 365 || !Number.isInteger(recidivismInterval) || recidivismInterval < 1 || recidivismInterval > retention) return showToast("Podaj nazwę, retencję 1–365 dni i okres Recydywy mieszczący się w retencji.");
+  if (!Number.isInteger(recheckInterval) || recheckInterval < 1 || recheckInterval > 365) return showToast("Okres ponownej kontroli transakcji musi wynosić od 1 do 365 dni.");
   if (state.stores.some((item) => item.id !== store.id && item.name.toLocaleLowerCase("pl") === name.toLocaleLowerCase("pl"))) return showToast("Sklep o tej nazwie już istnieje.");
-  const { error } = await db.rpc("update_store_settings", { target_store: store.id, target_name: name, target_retention_days: retention, target_recidivism_default_interval_days: recidivismInterval }); if (error) return report(error); await loadData();
+  const { error } = await db.rpc("update_store_settings", { target_store: store.id, target_name: name, target_retention_days: retention, target_recidivism_default_interval_days: recidivismInterval, target_transaction_recheck_interval_days: recheckInterval }); if (error) return report(error); await loadData();
 }
 async function adminDeleteStore(store) {
   if (!requireOnline()) return;
@@ -1727,6 +1897,99 @@ async function checkSuspiciousTransaction(item) {
   await loadData();
 }
 
+async function recheckSuspiciousTransaction(item) {
+  if (!requireOnline() || !confirm(`Potwierdzić ponowną kontrolę numeru „${item.reference_number}”?`)) return;
+  const { error } = await db.rpc("recheck_suspicious_transaction", { target_id: item.id });
+  if (error) return report(error, "Nie udało się zapisać ponownej kontroli.");
+  showToast("Zapisano ponowną kontrolę.");
+  await loadData();
+}
+
+async function stopSuspiciousTransactionRechecks(item) {
+  if (!requireOnline() || !confirm(`Wyłączyć przypomnienia o ponownej kontroli numeru „${item.reference_number}”? Możesz nadal oznaczać go ręcznie.`)) return;
+  const { error } = await db.rpc("stop_suspicious_transaction_rechecks", { target_id: item.id });
+  if (error) return report(error, "Nie udało się wyłączyć przypomnień.");
+  showToast("Przypomnienia zostały wyłączone.");
+  await loadData();
+}
+
+function resetTesterForm() {
+  el.testerForm.reset(); el.testerEditingId.value = ""; el.testerFormError.textContent = ""; el.testerLookupStatus.textContent = "";
+  el.testerFormTitle.textContent = "Dodaj tester"; el.testerSubmitButton.textContent = "Dodaj tester"; el.testerCancelEdit.classList.add("hidden");
+}
+
+function resolveTesterEan() {
+  const ean = el.testerEan.value.trim();
+  el.testerLookupStatus.textContent = "";
+  if (!ean) return;
+  const existing = activeStoreTesters().find((tester) => tester.ean === ean && tester.id !== el.testerEditingId.value);
+  if (existing) { el.testerLookupStatus.textContent = `Ten tester jest już na liście: ${existing.name}`; return; }
+  const catalog = state.catalog.find((product) => product.ean === ean);
+  if (catalog && !el.testerName.value.trim()) el.testerName.value = catalog.name;
+  if (catalog) el.testerLookupStatus.textContent = `Znaleziono w katalogu: ${catalog.name}`;
+  el.testerName.focus();
+}
+
+function editTester(tester) {
+  el.testerEditingId.value = tester.id; el.testerEan.value = tester.ean; el.testerName.value = tester.name;
+  el.testerFormError.textContent = ""; el.testerLookupStatus.textContent = "";
+  el.testerFormTitle.textContent = "Edytuj tester"; el.testerSubmitButton.textContent = "Zapisz zmiany"; el.testerCancelEdit.classList.remove("hidden");
+  el.testerForm.scrollIntoView({ behavior: "smooth", block: "start" }); el.testerName.focus();
+}
+
+async function submitTester(event) {
+  event.preventDefault(); el.testerFormError.textContent = ""; if (!activeStoreId || !requireOnline()) return;
+  const id = el.testerEditingId.value; const ean = el.testerEan.value.trim(); const name = el.testerName.value.trim();
+  if (!ean || !name) return el.testerFormError.textContent = "Podaj kod EAN i nazwę produktu.";
+  if (activeStoreTesters().some((tester) => tester.id !== id && tester.ean === ean)) return el.testerFormError.textContent = "Ten tester jest już na liście sklepu.";
+  const { error } = id
+    ? await db.rpc("update_tester", { target_id: id, target_ean: ean, target_name: name })
+    : await db.rpc("add_tester", { target_store: activeStoreId, target_ean: ean, target_name: name });
+  if (error) return report(error, "Nie udało się zapisać testera.");
+  showToast(id ? "Tester został zaktualizowany." : "Tester dodany do spisu sklepu.");
+  resetTesterForm(); await loadData(); el.testerEan.focus();
+}
+
+async function removeTester(tester) {
+  if (!requireOnline() || !confirm(`Usunąć „${tester.name}” ze spisu testerów? Historia kontroli zostanie zachowana.`)) return;
+  const { error } = await db.rpc("remove_tester", { target_id: tester.id });
+  if (error) return report(error, "Nie udało się usunąć testera.");
+  if (el.testerEditingId.value === tester.id) resetTesterForm();
+  showToast("Tester został usunięty z listy."); await loadData();
+}
+
+async function setTesterCheck(tester, status) {
+  if (!requireOnline()) return;
+  const { data: checkId, error } = await db.rpc("set_tester_check", { target_tester: tester.id, target_status: status });
+  if (error) return report(error, "Nie udało się zapisać kontroli testera.");
+  applyLocalTesterCheck(tester, status, checkId);
+  if (status === "missing") showToast("Brak testera dodany do weryfikacji na archiwum.");
+  renderTesters(); renderReminders();
+  void syncEngine.saveSnapshot();
+}
+
+// Szybkie odhaczanie na sklepie: zamiast pełnego przeładowania aktualizujemy lokalny stan
+// tak samo, jak robi to set_tester_check po stronie serwera.
+function applyLocalTesterCheck(tester, status, checkId) {
+  const today = localDate();
+  const checks = state.testerChecks || (state.testerChecks = []);
+  const existing = checks.find((check) => check.tester_id === tester.id && check.check_date === today);
+  const checkedBy = profile?.display_name || profile?.email || "";
+  const changes = { status, checked_at: now(), checked_by: user?.id, checked_by_name: checkedBy };
+  if (status === "present") Object.assign(changes, { archive_verified_at: null, archive_verified_by: null, archive_verified_by_name: null, archive_note: null });
+  if (existing) Object.assign(existing, changes, checkId ? { id: checkId } : {});
+  else checks.push({ id: checkId, tester_id: tester.id, store_id: tester.store_id, check_date: today, archive_verified_at: null, archive_note: null, ...changes });
+}
+
+async function verifyTesterArchive(check) {
+  if (!requireOnline()) return;
+  const note = prompt(`Weryfikacja na archiwum: ${testerById(check.tester_id)?.name || "tester"}\nNotatka (opcjonalnie), np. co ustalono na nagraniach:`, "");
+  if (note === null) return;
+  const { error } = await db.rpc("verify_tester_archive", { target_check: check.id, target_note: note.trim() || null });
+  if (error) return report(error, "Nie udało się zapisać weryfikacji.");
+  showToast("Brak testera oznaczony jako zweryfikowany."); await loadData();
+}
+
 async function maybeShowDailyReminder() {
   if (!online() || !activeStoreId) return;
   const today = localDate();
@@ -1782,9 +2045,9 @@ async function migrateLegacy() {
 function exportBackup() { const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), profile, state }, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `spisownik-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(a.href); }
 function exportCsv() { const inventory = activeInventory(); if (!inventory) return; const esc = (v) => `"${String(v).replaceAll('"', '""')}"`; const rows = [["Sklep", storeName(activeStoreId)], ["Nazwa spisu", inventory.name], [], ["EAN / DAN", "Nazwa", "Kategoria", "Ilość", "Cena"], ...activeItems().map((x) => [x.ean, x.name, categoryName(x.category_id), x.quantity, x.price])]; const blob = new Blob([`\uFEFF${rows.map((r) => r.map(esc).join(";")).join("\r\n")}`], { type: "text/csv;charset=utf-8" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${inventory.name}.csv`; a.click(); URL.revokeObjectURL(a.href); }
 
-async function startScanner() {
+async function startScanner(onResult) {
   if (!window.ZXingBrowser?.BrowserMultiFormatReader) return showToast("Skaner nie jest dostępny.");
-  try { el.scannerDialog.showModal(); const reader = new ZXingBrowser.BrowserMultiFormatReader(); scannerControls = await reader.decodeFromVideoDevice(undefined, el.scannerVideo, (result) => { const value = result?.getText?.(); if (value) { el.ean.value = value; stopScanner(); resolveEan(); } }); } catch { stopScanner(); showToast("Nie udało się uruchomić aparatu."); }
+  try { el.scannerDialog.showModal(); const reader = new ZXingBrowser.BrowserMultiFormatReader(); scannerControls = await reader.decodeFromVideoDevice(undefined, el.scannerVideo, (result) => { const value = result?.getText?.(); if (value) { stopScanner(); onResult(value); } }); } catch { stopScanner(); showToast("Nie udało się uruchomić aparatu."); }
 }
 function stopScanner() { scannerControls?.stop?.(); scannerControls = null; el.scannerVideo.srcObject?.getTracks().forEach((x) => x.stop()); el.scannerVideo.srcObject = null; if (el.scannerDialog.open) el.scannerDialog.close(); }
 
@@ -1810,7 +2073,7 @@ el.authForm.onsubmit = authSubmit;
 el.authModeButton.onclick = () => setAuthMode(authMode === "signup" ? "signin" : "signup");
 el.forgotPasswordButton.onclick = () => { setAuthMode("request-reset"); el.email.focus(); };
 el.authBackButton.onclick = leavePasswordRecovery;
-el.productForm.onsubmit = submitProduct; el.cancelEditButton.onclick = resetForm; el.undoLastItemButton.onclick = undoLastItem; el.storeSelect.onchange = () => { activeStoreId = el.storeSelect.value; activeInventoryId = null; resetTransactionForm(); resetRecidivismForm(); chooseActive(); renderAll(); maybeShowDailyReminder(); };
+el.productForm.onsubmit = submitProduct; el.cancelEditButton.onclick = resetForm; el.undoLastItemButton.onclick = undoLastItem; el.storeSelect.onchange = () => { activeStoreId = el.storeSelect.value; activeInventoryId = null; resetTransactionForm(); resetRecidivismForm(); resetTesterForm(); chooseActive(); renderAll(); maybeShowDailyReminder(); };
 el.storeSearch.oninput = renderStores; el.storeRequestSearch.oninput = renderStoreRequests; el.storeSettingsSearch.oninput = renderSettings; el.adminStoreSearch.oninput = renderAdmin;
 el.openStoreRequestsButton.onclick = () => { renderSettings(); el.settingsDialog.showModal(); el.storeRequestSearch.focus(); };
 el.adminTabs.querySelectorAll("[data-admin-tab]").forEach((tab) => {
@@ -1843,6 +2106,12 @@ el.recidivismType.onchange = updateRecidivismTypeFields;
 el.recidivismAddReceiptRow.onclick = () => createReferenceReceiptRow(el.recidivismReceiptRows, {}, true);
 el.recidivismApplicationInterval.onchange = () => el.recidivismApplicationCustomInterval.classList.toggle("hidden", el.recidivismApplicationInterval.value !== "custom");
 el.recidivismCancelEdit.onclick = resetRecidivismForm;
+el.testersTabButton.onclick = () => { activeView = "testers"; renderWorkspace(); renderTesters(); };
+el.testerForm.onsubmit = submitTester;
+el.testerCancelEdit.onclick = resetTesterForm;
+el.testerEan.onchange = resolveTesterEan;
+el.testerEan.onkeydown = (event) => { if (event.key === "Enter") { event.preventDefault(); resolveTesterEan(); } };
+el.testerSearch.oninput = renderTesters;
 el.sensitiveAdminForm.onsubmit = saveSensitiveProduct;
 el.sensitiveAdminCancel.onclick = resetSensitiveAdminForm;
 $("#adminAddMembership").onclick = adminAddMembership;
@@ -1850,9 +2119,11 @@ $("#adminAddCategory").onclick = adminAddCategory;
 $("#adminAddStore").onclick = async () => {
   if (!requireOnline()) return;
   const name = $("#adminStoreName").value.trim(), retention_days = Number($("#adminRetention").value), recidivism_default_interval_days = Number($("#adminRecidivismInterval").value);
+  const transaction_recheck_interval_days = Number($("#adminTransactionRecheckInterval").value);
   if (!name || !Number.isInteger(retention_days) || retention_days < 1 || retention_days > 365 || !Number.isInteger(recidivism_default_interval_days) || recidivism_default_interval_days < 1 || recidivism_default_interval_days > retention_days) return showToast("Podaj nazwę, retencję 1–365 dni i okres Recydywy mieszczący się w retencji.");
+  if (!Number.isInteger(transaction_recheck_interval_days) || transaction_recheck_interval_days < 1 || transaction_recheck_interval_days > 365) return showToast("Okres ponownej kontroli transakcji musi wynosić od 1 do 365 dni.");
   if (state.stores.some((store) => store.name.toLocaleLowerCase("pl") === name.toLocaleLowerCase("pl"))) return showToast("Sklep o tej nazwie już istnieje.");
-  const { error } = await db.from("stores").insert({ name, retention_days, recidivism_default_interval_days, created_by: user.id }); if (error) report(error); else { $("#adminStoreName").value = ""; await loadData(); }
+  const { error } = await db.from("stores").insert({ name, retention_days, recidivism_default_interval_days, transaction_recheck_interval_days, created_by: user.id }); if (error) report(error); else { $("#adminStoreName").value = ""; await loadData(); }
 };
 el.settingsButton.onclick = () => { renderAll(); el.settingsDialog.showModal(); }; el.remindersButton.onclick = () => el.remindersDialog.showModal();
 el.adminButton.onclick = () => { adminActiveTab = "stores"; renderAll(); el.adminDialog.showModal(); refreshExpiredInventoryCandidates(); void loadAdminAudit(true); };
@@ -1872,7 +2143,8 @@ $("#logoutButton").onclick = async () => {
   await db.auth.signOut({ scope: "local" });
   setAuthMode("signin");
 }; $("#migrateButton").onclick = migrateLegacy; $("#exportBackupButton").onclick = exportBackup; $("#exportCsvButton").onclick = exportCsv;
-$("#scanButton").onclick = startScanner; $("#closeScannerButton").onclick = stopScanner; el.scannerDialog.addEventListener("close", stopScanner);
+$("#scanButton").onclick = () => startScanner((value) => { el.ean.value = value; resolveEan(); });
+el.testerScanButton.onclick = () => startScanner((value) => { el.testerEan.value = value; resolveTesterEan(); }); $("#closeScannerButton").onclick = stopScanner; el.scannerDialog.addEventListener("close", stopScanner);
 document.querySelectorAll("[data-close]").forEach((button) => button.onclick = () => document.getElementById(button.dataset.close).close());
 $("#themeButton").onclick = () => { const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = theme; localStorage.setItem(THEME_KEY, theme); };
 window.addEventListener("online", () => syncEngine.syncPending());

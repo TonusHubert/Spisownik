@@ -13,7 +13,9 @@ Mobilna PWA do współdzielonych spisów produktów. Dane, konta i uprawnienia s
 - codzienna kontrola globalnej listy produktów wrażliwych z limitem 2 sztuk na półce, zdjęciami i kodami kreskowymi gotowymi do skanowania,
 - codzienne przypomnienie wewnątrz aplikacji,
 - sklepowa lista numerów paragonów i aplikacji do sprawdzania podejrzanych transakcji,
+- ponowne kontrole sprawdzonych transakcji z historią i przypomnieniem co ustaloną liczbę dni (ustawienie sklepu),
 - wielosklepowy, cykliczny monitoring „Recydywa” z historią kontroli i okresami zależnymi od retencji sklepu,
+- sklepowy spis testerów (skan EAN) z kontrolą „Jest / Brak” i listą braków do weryfikacji na nagraniach z archiwum,
 - lokalny cache danych do odczytu bez internetu,
 - jednorazowy import danych z wersji lokalnej oraz eksport JSON i CSV.
 
@@ -31,6 +33,8 @@ Następnie wykonaj `supabase/recidivism_migration.sql`. Migracja dokańcza zbior
 Potem wykonaj `supabase/r3_destructive_operations_migration.sql`, która dodaje audyt, 14-dniowe odzyskiwanie anulowanych danych i blokady nieautoryzowanego fizycznego kasowania.
 
 Na końcu wykonaj `supabase/rpc_repair_migration.sql`. Jest to idempotentna migracja naprawcza, która usuwa stare jednoargumentowe RPC, ustawia odzyskiwalne anulowanie spisu oraz audytowane, trwałe usunięcie archiwalnego spisu dostępne wyłącznie administratorowi. Migracja odświeża cache schematu PostgREST i może być bezpiecznie uruchomiona ponownie.
+
+Następnie wykonaj `supabase/testers_and_rechecks_migration.sql`. Dodaje ponowne kontrole sprawdzonych Transakcji (historia kontroli, okres przypomnień na sklepie — domyślnie 30 dni) oraz zakładkę Testery (spis testerów sklepu, kontrole „Jest / Brak” i weryfikację braków na archiwum). Migracja jest idempotentna; zmienia sygnaturę `update_store_settings` (nowy parametr okresu ponownej kontroli), więc nowa wersja aplikacji wymaga jej wykonania przed zapisem ustawień sklepu w panelu administratora.
 
 Migracja tworzy również publiczny bucket `sensitive-product-images`, dodaje zdjęcia produktów wrażliwych oraz włącza bezpośrednie zarządzanie kategoriami i przypisaniami przez administratora.
 
